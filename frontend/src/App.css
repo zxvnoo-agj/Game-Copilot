@@ -1,0 +1,81 @@
+.app {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Pixel Pet Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+/* Status bubble styles */
+.status-bubble {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+}
+
+/* Pixel pet container hover effect */
+.pixel-pet-container:hover {
+  transform: scale(1.1) !important;
+  filter: drop-shadow(0 0 12px rgba(119, 136, 153, 0.5)) !important;
+}
+
+/* Animation classes for extensibility */
+.pet-idle {
+  animation: none;
+}
+
+.pet-listening {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.pet-processing {
+  animation: bounce 0.8s ease-in-out infinite;
+}
+
+.pet-responding {
+  animation: pulse 0.8s ease-in-out infinite;
+}
+
+.pet-error {
+  animation: shake 0.5s ease-in-out;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+/* Ensure crisp pixel rendering */
+svg {
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+}

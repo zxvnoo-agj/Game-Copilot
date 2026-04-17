@@ -1,7 +1,7 @@
 import json
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, Optional
 
 import numpy as np
 
@@ -10,6 +10,16 @@ from models.memory_chunk import MemoryChunk
 from models.memory_session import MemorySession
 
 logger = logging.getLogger(__name__)
+
+# Try to import sqlite-vec for accelerated vector search
+try:
+    import sqlite_vec
+
+    SQLITE_VEC_AVAILABLE = True
+    logger.info("sqlite-vec available for accelerated vector search")
+except ImportError:
+    SQLITE_VEC_AVAILABLE = False
+    logger.info("sqlite-vec not available, using Python fallback for vector search")
 
 
 class MemoryRepository:
@@ -76,6 +86,35 @@ class MemoryRepository:
                 LIMIT ?
                 """,
                 (query, top_k),
+            )
+            return [(row[0], row[1], row[2]) for row in cursor.fetchall()]
+
+    def search_vector_sqlite_vec(
+        self, query_embedding: np.ndarray, top_k: int = 10
+    ) -> list[tuple[int, str, float]]:
+        """Search using sqlite-vec extension (primary method).
+
+        Returns:
+            List of (id, chunk_text, distance) tuples
+        """
+        if not SQLITE_VEC_AVAILABLE:
+            raise RuntimeError("sqlite-vec not available")
+
+        with self.db_manager.get_connection() as conn:
+            # Enable vec extension
+            conn.enable_load_extension(True)
+            sqlite_vec.load(conn)
+            conn.enable_load_extension(False)
+
+            cursor = conn.execute(
+                """
+                SELECT id, chunk_text, vec_distance_L2(embedding, vec_f32(?)) as distance
+                FROM memory_chunks
+                WHERE embedding IS NOT NULL
+                ORDER BY distance
+                LIMIT ?
+                """,
+                (query_embedding.tobytes(), top_k),
             )
             return [(row[0], row[1], row[2]) for row in cursor.fetchall()]
 

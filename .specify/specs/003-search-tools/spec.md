@@ -1,0 +1,7 @@
+- **FR-014**: System MUST provide Bilibili QR code authentication flow when credentials are missing or expired
+- **FR-015**: Backend MUST send AUTH_REQUIRED WebSocket message with QR code data when Bilibili authentication is needed
+- **FR-016**: Frontend MUST display QR code modal with countdown timer and scanning instructions
+- **FR-017**: System MUST automatically retry the original search after successful authentication
+- **FR-018**: System MUST provide AUTH_STATUS updates during the QR code scanning process (pending → scanning → confirming → done)
+- **FR-019**: System MUST handle QR code timeout and provide retry mechanism
+- **FR-020**: Authentication credentials MUST be securely stored and reused for subsequent searches

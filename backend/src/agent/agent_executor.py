@@ -167,9 +167,30 @@ class AgentExecutor:
                 session_id=session_id, count=5
             )
 
-            # Get long-term memory (TODO: Replace with MemoryService search)
-            # long_term = self.memory_service.search_memories(query, top_k=3)
+            # Get long-term memory from MemoryService
             long_term = ""
+            try:
+                from services.memory_service import get_memory_service
+
+                memory_service = get_memory_service()
+                import asyncio
+
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+                results = loop.run_until_complete(
+                    memory_service.search_memories(query, top_k=3)
+                )
+                loop.close()
+
+                if results:
+                    long_term_lines = ["## Relevant Past Memories"]
+                    for i, result in enumerate(results, 1):
+                        long_term_lines.append(
+                            f"[{i}] {result.chunk.chunk_text[:200]}"
+                        )
+                    long_term = "\n".join(long_term_lines)
+            except Exception as e:
+                logger.debug(f"Long-term memory retrieval failed: {e}")
 
             context_parts = []
             if long_term:

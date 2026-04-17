@@ -1,0 +1,62 @@
+[
+  {
+    "query": "原神攻略",
+    "language": "chinese",
+    "expected_relevant_keywords": ["原神", "Genshin", "攻略", "guide"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "艾尔登法环 boss攻略",
+    "language": "chinese",
+    "expected_relevant_keywords": ["艾尔登", "Elden", "法环", "Ring", "boss", "攻略"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "Elden Ring guide",
+    "language": "english",
+    "expected_relevant_keywords": ["Elden", "Ring", "guide", "攻略"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "Cyberpunk 2077 walkthrough",
+    "language": "english",
+    "expected_relevant_keywords": ["Cyberpunk", "2077", "walkthrough", "guide"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "魔兽世界 职业推荐",
+    "language": "chinese",
+    "expected_relevant_keywords": ["魔兽世界", "WoW", "职业", "class"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "塞尔达传说 神庙攻略",
+    "language": "chinese",
+    "expected_relevant_keywords": ["塞尔达", "Zelda", "神庙", "shrine", "攻略"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "黑暗之魂3 武器推荐",
+    "language": "chinese",
+    "expected_relevant_keywords": ["黑暗之魂", "Dark", "Souls", "武器", "weapon"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "只狼 影逝二度 精英怪打法",
+    "language": "chinese",
+    "expected_relevant_keywords": ["只狼", "Sekiro", "精英", "boss", "打法"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "Animal Crossing tips",
+    "language": "english",
+    "expected_relevant_keywords": ["Animal", "Crossing", "tips", "guide"],
+    "min_relevance_threshold": 0.7
+  },
+  {
+    "query": "怪物猎人 世界 配装",
+    "language": "chinese",
+    "expected_relevant_keywords": ["怪物猎人", "Monster", "Hunter", "配装", "build"],
+    "min_relevance_threshold": 0.7
+  }
+]

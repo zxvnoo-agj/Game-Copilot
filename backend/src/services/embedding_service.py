@@ -17,6 +17,7 @@ class EmbeddingService:
         self.model_name = model_name or MODEL_PATH
         self._model = None
         self._embedding_dims = 384
+        self._cache: dict[str, np.ndarray] = {}
 
     def _load_model(self):
         """Lazy load the embedding model"""
@@ -38,7 +39,7 @@ class EmbeddingService:
         return self._model
 
     async def encode_text(self, text: str) -> np.ndarray:
-        """Generate embedding for text.
+        """Generate embedding for text with caching.
 
         Args:
             text: Input text
@@ -46,9 +47,20 @@ class EmbeddingService:
         Returns:
             384-dimensional float32 numpy array
         """
+        # Check cache
+        cache_key = text[:100]  # Use first 100 chars as cache key
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+
         model = self._load_model()
         embedding = model.encode(text, convert_to_numpy=True)
-        return embedding.astype(np.float32)
+        result = embedding.astype(np.float32)
+
+        # Store in cache (limit cache size)
+        if len(self._cache) < 1000:
+            self._cache[cache_key] = result
+
+        return result
 
     async def encode_batch(self, texts: list[str]) -> list[np.ndarray]:
         """Batch encode multiple texts.

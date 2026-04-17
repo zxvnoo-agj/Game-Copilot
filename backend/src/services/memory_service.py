@@ -105,9 +105,17 @@ class MemoryService:
         if self.embedding_service and self.embedding_service.is_available():
             try:
                 query_embedding = await self.embedding_service.encode_text(query)
-                vector_results = self.repository.search_vector_python(
-                    query_embedding, top_k=top_k * 2
-                )
+                # Try sqlite-vec first, fallback to Python
+                try:
+                    vector_results = self.repository.search_vector_sqlite_vec(
+                        query_embedding, top_k=top_k * 2
+                    )
+                    logger.debug("Using sqlite-vec for vector search")
+                except Exception:
+                    vector_results = self.repository.search_vector_python(
+                        query_embedding, top_k=top_k * 2
+                    )
+                    logger.debug("Using Python fallback for vector search")
             except Exception as e:
                 logger.warning(f"Vector search failed, using keywords only: {e}")
 
@@ -172,6 +180,75 @@ class MemoryService:
     def get_stats(self) -> dict[str, Any]:
         """Get memory statistics"""
         return self.repository.get_stats()
+
+    async def handle_empty_memory(self, query: str) -> str:
+        """Handle case when no memories are found.
+
+        Returns a natural response instead of showing confusion.
+
+        Args:
+            query: The user's query
+
+        Returns:
+            Empty string (no memory context to inject)
+        """
+        stats = self.get_stats()
+        if stats.get("chunk_count", 0) == 0:
+            logger.info("Memory library is empty, skipping retrieval")
+        return ""
+
+    def resolve_memory_conflicts(
+        self, memories: list[MemorySearchResult]
+    ) -> list[MemorySearchResult]:
+        """Resolve conflicting memories by prioritizing recent ones.
+
+        Args:
+            memories: List of memory search results
+
+        Returns:
+            Filtered list with conflicts resolved
+        """
+        if not memories:
+            return memories
+
+        # Sort by created_at descending (most recent first)
+        sorted_memories = sorted(
+            memories,
+            key=lambda x: x.chunk.created_at if x.chunk.created_at else datetime.min,
+            reverse=True,
+        )
+
+        # Keep only the most recent version of similar memories
+        seen_topics: set[str] = set()
+        filtered: list[MemorySearchResult] = []
+
+        for memory in sorted_memories:
+            # Extract key topics from chunk text (simple approach)
+            text = memory.chunk.chunk_text.lower()
+
+            # Check for preference conflicts
+            is_preference = any(
+                kw in text for kw in ["喜欢", "讨厌", "prefer", "hate", "love"]
+            )
+
+            if is_preference:
+                # For preferences, keep the most recent one only
+                topic = self._extract_topic(text)
+                if topic and topic not in seen_topics:
+                    seen_topics.add(topic)
+                    filtered.append(memory)
+            else:
+                filtered.append(memory)
+
+        return filtered
+
+    def _extract_topic(self, text: str) -> str | None:
+        """Extract main topic from text for conflict detection."""
+        # Simple topic extraction - can be improved with NLP
+        words = text.split()
+        if len(words) >= 2:
+            return " ".join(words[:2])
+        return text[:20] if text else None
 
     def _rrf_fusion(
         self,

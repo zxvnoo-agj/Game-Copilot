@@ -16,13 +16,13 @@
 
 **Purpose**: Project initialization, remove FAISS, add new dependencies
 
-- [ ] T001 Remove FAISS dependencies from `backend/src/database/faiss_manager.py` and `backend/src/services/voice_session_service.py`
-- [ ] T002 Add `sentence-transformers` (optional) to `backend/pyproject.toml` dependencies
-- [ ] T003 [P] Add `sqlite-vec` (optional) to `backend/pyproject.toml` dependencies
-- [ ] T004 Create `backend/src/models/` directory structure for memory entities
-- [ ] T005 Create `backend/tests/unit/test_memory_service.py` test file stub
-- [ ] T006 Create `backend/tests/unit/test_embedding_service.py` test file stub
-- [ ] T007 Create `backend/tests/unit/test_chunker.py` test file stub
+- [x] T001 Remove FAISS dependencies from `backend/src/database/faiss_manager.py` and `backend/src/services/voice_session_service.py`
+- [x] T002 Add `sentence-transformers` (optional) to `backend/pyproject.toml` dependencies
+- [x] T003 [P] Add `sqlite-vec` (optional) to `backend/pyproject.toml` dependencies
+- [x] T004 Create `backend/src/models/` directory structure for memory entities
+- [x] T005 Create `backend/tests/unit/test_memory_service.py` test file stub
+- [x] T006 Create `backend/tests/unit/test_embedding_service.py` test file stub
+- [x] T007 Create `backend/tests/unit/test_chunker.py` test file stub
 
 ---
 
@@ -34,22 +34,22 @@
 
 ### Database Schema
 
-- [ ] T008 Update `backend/src/database/schema.py` to add memory_chunks, memory_sessions, extracted_events tables and FTS5 virtual table with trigram tokenizer
-- [ ] T009 Add FTS5 synchronization triggers (INSERT/UPDATE/DELETE) to `backend/src/database/schema.py`
+- [x] T008 Update `backend/src/database/schema.py` to add memory_chunks, memory_sessions, extracted_events tables and FTS5 virtual table with trigram tokenizer
+- [x] T009 Add FTS5 synchronization triggers (INSERT/UPDATE/DELETE) to `backend/src/database/schema.py`
 - [ ] T010 Add migration script `backend/src/database/migrations/004_memory_system.py` to migrate existing `daily_diaries` data to new `memory_chunks` table
 - [ ] T011 Update `backend/src/database/db_manager.py` to support memory database operations
 
 ### Text Processing Utilities
 
-- [ ] T012 [P] Implement `backend/src/utils/chunker.py` with Chinese text splitting (sentence boundaries, 300-400 chars, 50-80 char overlap)
-- [ ] T013 [P] Implement `backend/src/utils/sensitive_filter.py` with regex patterns for passwords, phone numbers, IDs
+- [x] T012 [P] Implement `backend/src/utils/chunker.py` with Chinese text splitting (sentence boundaries, 300-400 chars, 50-80 char overlap)
+- [x] T013 [P] Implement `backend/src/utils/sensitive_filter.py` with regex patterns for passwords, phone numbers, IDs
 
 ### Models
 
-- [ ] T014 [P] Create `backend/src/models/memory_chunk.py` with MemoryChunk Pydantic model
-- [ ] T015 [P] Create `backend/src/models/memory_session.py` with MemorySession Pydantic model
-- [ ] T016 [P] Create `backend/src/models/extracted_event.py` with ExtractedEvent Pydantic model
-- [ ] T017 [P] Create `backend/src/models/memory_search_result.py` with MemorySearchResult Pydantic model
+- [x] T014 [P] Create `backend/src/models/memory_chunk.py` with MemoryChunk Pydantic model
+- [x] T015 [P] Create `backend/src/models/memory_session.py` with MemorySession Pydantic model
+- [x] T016 [P] Create `backend/src/models/extracted_event.py` with ExtractedEvent Pydantic model
+- [x] T017 [P] Create `backend/src/models/memory_search_result.py` with MemorySearchResult Pydantic model
 
 **Checkpoint**: Foundation ready - database schema, models, and utilities are complete. User story implementation can now begin.
 
@@ -63,20 +63,20 @@
 
 ### Tests for User Story 1
 
-- [ ] T018 [P] [US1] Write unit test for MemoryService.store_memory in `backend/tests/unit/test_memory_service.py`
-- [ ] T019 [P] [US1] Write unit test for MemoryService.search_memories with keyword search in `backend/tests/unit/test_memory_service.py`
+- [x] T018 [P] [US1] Write unit test for MemoryService.store_memory in `backend/tests/unit/test_memory_service.py`
+- [x] T019 [P] [US1] Write unit test for MemoryService.search_memories with keyword search in `backend/tests/unit/test_memory_service.py`
 - [ ] T020 [P] [US1] Write integration test for cross-day memory recall in `backend/tests/integration/test_memory_search.py`
 
 ### Implementation
 
-- [ ] T021 [US1] Implement `backend/src/services/memory_service.py` - MemoryService with store_memory(), search_memories(), get_session_memories()
-- [ ] T022 [US1] Implement `backend/src/services/embedding_service.py` - EmbeddingService with encode_text(), is_available(), local model caching
-- [ ] T023 [US1] Implement `backend/src/database/memory_repository.py` - SQLite operations for CRUD on memory_chunks, memory_sessions
-- [ ] T024 [US1] Implement `backend/src/services/context_service.py` updates - integrate MemoryService for automatic memory retrieval on every input (threshold 0.6)
-- [ ] T025 [US1] Update `backend/src/agent/agent_executor.py` - inject retrieved memories into LLM prompt context
-- [ ] T026 [US1] Update `backend/src/services/voice_session_service.py` - call MemoryService.store_memory() after each conversation ends
-- [ ] T027 [US1] Add memory lifecycle: immediate → short-term transition in `backend/src/services/memory_service.py` (1h TTL)
-- [ ] T028 [US1] Add cleanup logic for expired sessions in `backend/src/services/memory_service.py` (24h TTL)
+- [x] T021 [US1] Implement `backend/src/services/memory_service.py` - MemoryService with store_memory(), search_memories(), get_session_memories()
+- [x] T022 [US1] Implement `backend/src/services/embedding_service.py` - EmbeddingService with encode_text(), is_available(), local model caching
+- [x] T023 [US1] Implement `backend/src/database/memory_repository.py` - SQLite operations for CRUD on memory_chunks, memory_sessions
+- [x] T024 [US1] Implement `backend/src/services/context_service.py` updates - integrate MemoryService for automatic memory retrieval on every input (threshold 0.6)
+- [x] T025 [US1] Update `backend/src/agent/agent_executor.py` - inject retrieved memories into LLM prompt context
+- [x] T026 [US1] Update `backend/src/services/voice_session_service.py` - call MemoryService.store_memory() after each conversation ends
+- [x] T027 [US1] Add memory lifecycle: immediate → short-term transition in `backend/src/services/memory_service.py` (1h TTL)
+- [x] T028 [US1] Add cleanup logic for expired sessions in `backend/src/services/memory_service.py` (24h TTL)
 
 **Checkpoint**: User Story 1 should be fully functional - assistant remembers player preferences and recalls them in new conversations.
 
@@ -96,12 +96,12 @@
 
 ### Implementation
 
-- [ ] T032 [US2] Implement vector search with sqlite-vec in `backend/src/database/memory_repository.py` (primary path)
-- [ ] T033 [US2] Implement Python cosine similarity fallback in `backend/src/database/memory_repository.py` (fallback path)
-- [ ] T034 [US2] Implement RRF (Reciprocal Rank Fusion, k=60) in `backend/src/services/memory_service.py` - combine BM25 + cosine scores
-- [ ] T035 [US2] Add vector embedding generation on chunk storage in `backend/src/services/memory_service.py` - encode and store 384-dim BLOB
-- [ ] T036 [US2] Add vector search to `backend/src/services/memory_service.py` search_memories() - semantic similarity retrieval
-- [ ] T037 [US2] Implement graceful degradation when sentence-transformers unavailable - fallback to FTS5-only search
+- [x] T032 [US2] Implement vector search with sqlite-vec in `backend/src/database/memory_repository.py` (primary path)
+- [x] T033 [US2] Implement Python cosine similarity fallback in `backend/src/database/memory_repository.py` (fallback path)
+- [x] T034 [US2] Implement RRF (Reciprocal Rank Fusion, k=60) in `backend/src/services/memory_service.py` - combine BM25 + cosine scores
+- [x] T035 [US2] Add vector embedding generation on chunk storage in `backend/src/services/memory_service.py` - encode and store 384-dim BLOB
+- [x] T036 [US2] Add vector search to `backend/src/services/memory_service.py` search_memories() - semantic similarity retrieval
+- [x] T037 [US2] Implement graceful degradation when sentence-transformers unavailable - fallback to FTS5-only search
 
 **Checkpoint**: User Stories 1 AND 2 should both work - keyword search AND semantic search are functional.
 
@@ -120,8 +120,8 @@
 
 ### Implementation
 
-- [ ] T040 [US3] Implement `backend/src/services/event_extraction.py` - EventExtractionService with keyword pre-filtering and LLM extraction
-- [ ] T041 [US3] Add event extraction triggers in `backend/src/services/event_extraction.py` - detect game mentions, preferences, progress, plans
+- [x] T040 [US3] Implement `backend/src/services/event_extraction.py` - EventExtractionService with keyword pre-filtering and LLM extraction
+- [x] T041 [US3] Add event extraction triggers in `backend/src/services/event_extraction.py` - detect game mentions, preferences, progress, plans
 - [ ] T042 [US3] Integrate event extraction into `backend/src/services/voice_session_service.py` - call after conversation if triggers match
 - [ ] T043 [US3] Store extracted events as memory chunks in `backend/src/services/event_extraction.py` - source_type="event_extracted"
 - [ ] T044 [US3] Update `backend/src/mcp/search_tools.py` or guide search - inject player preferences/progress into search queries
@@ -138,22 +138,22 @@
 
 ### Long-term Memory & Archival
 
-- [ ] T047 [P] Implement daily diary archival in `backend/src/services/memory_service.py` - compress chunks >7 days into DailyDiary summary
+- [x] T047 [P] Implement daily diary archival in `backend/src/services/memory_service.py` - compress chunks >7 days into DailyDiary summary
 - [ ] T048 [P] Add long-term memory retrieval in `backend/src/services/memory_service.py` - search compressed summaries for old memories
 - [ ] T049 Add background cleanup job in `backend/src/services/memory_service.py` - delete chunks >90 days
 
 ### Performance & Monitoring
 
-- [ ] T050 Add memory search performance logging - track query latency, result counts, search method used
+- [x] T050 Add memory search performance logging - track query latency, result counts, search method used
 - [ ] T051 Add embedding cache in `backend/src/services/embedding_service.py` - cache encoded vectors to avoid re-computation
 - [ ] T052 [P] Add batch encoding support in `backend/src/services/embedding_service.py` - optimize multiple chunk encoding
 
 ### Edge Cases & Robustness
 
-- [ ] T053 Handle empty memory库 gracefully in `backend/src/services/memory_service.py` - normal conversation without "amnesia" confusion
-- [ ] T054 Handle memory conflicts in `backend/src/services/memory_service.py` - prioritize recent memories when contradictions exist
+- [x] T053 Handle empty memory库 gracefully in `backend/src/services/memory_service.py` - normal conversation without "amnesia" confusion
+- [x] T054 Handle memory conflicts in `backend/src/services/memory_service.py` - prioritize recent memories when contradictions exist
 - [ ] T055 Handle concurrent sessions in `backend/src/services/context_service.py` - session-scoped short-term memory, shared long-term
-- [ ] T056 Add event extraction failure handling in `backend/src/services/event_extraction.py` - save raw chunks even if extraction fails
+- [x] T056 Add event extraction failure handling in `backend/src/services/event_extraction.py` - save raw chunks even if extraction fails
 
 ### Documentation & Validation
 
