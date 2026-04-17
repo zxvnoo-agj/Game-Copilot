@@ -1,0 +1,215 @@
+import logging
+from datetime import datetime, timedelta
+from typing import Any
+
+from database.memory_repository import MemoryRepository, get_memory_repository
+from models.memory_chunk import MemoryChunk
+from models.memory_search_result import MemorySearchResult
+from models.memory_session import MemorySession
+from utils.chunker import chunk_text
+
+logger = logging.getLogger(__name__)
+
+# RRF constant
+RRF_K = 60
+# Relevance threshold for auto-retrieval
+RELEVANCE_THRESHOLD = 0.6
+
+
+class MemoryService:
+    """Core service for managing memory storage and retrieval"""
+
+    def __init__(
+        self,
+        repository: MemoryRepository | None = None,
+        embedding_service=None,
+    ):
+        self.repository = repository or get_memory_repository()
+        self.embedding_service = embedding_service
+
+    async def store_memory(
+        self,
+        text: str,
+        session_id: str,
+        source_type: str = "session_raw",
+        metadata: dict[str, Any] | None = None,
+    ) -> list[MemoryChunk]:
+        """Store text as memory chunks.
+
+        Args:
+            text: Text content to store
+            session_id: Session identifier
+            source_type: Type of memory content
+            metadata: Optional metadata
+
+        Returns:
+            List of stored MemoryChunk objects
+        """
+        # Split into chunks
+        chunks_text = chunk_text(text)
+        if not chunks_text:
+            return []
+
+        stored_chunks = []
+
+        for chunk_text_content in chunks_text:
+            chunk = MemoryChunk(
+                chunk_text=chunk_text_content,
+                source_type=source_type,
+                source_id=session_id,
+                session_id=session_id,
+                metadata=metadata,
+            )
+
+            # Generate embedding if service available
+            if self.embedding_service and self.embedding_service.is_available():
+                try:
+                    embedding = await self.embedding_service.encode_text(
+                        chunk_text_content
+                    )
+                    chunk.embedding = embedding.tobytes()
+                except Exception as e:
+                    logger.warning(f"Failed to generate embedding: {e}")
+
+            # Store in database
+            chunk_id = self.repository.create_chunk(chunk)
+            chunk.id = chunk_id
+            stored_chunks.append(chunk)
+
+        logger.info(f"Stored {len(stored_chunks)} chunks for session {session_id}")
+        return stored_chunks
+
+    async def search_memories(
+        self,
+        query: str,
+        top_k: int = 5,
+        session_id: str | None = None,
+        min_relevance: float = RELEVANCE_THRESHOLD,
+    ) -> list[MemorySearchResult]:
+        """Search memories using hybrid approach (FTS5 + vector).
+
+        Args:
+            query: Search query
+            top_k: Number of results to return
+            session_id: Optional session filter
+            min_relevance: Minimum relevance score
+
+        Returns:
+            List of MemorySearchResult sorted by relevance
+        """
+        # Step 1: FTS5 keyword search
+        keyword_results = self.repository.search_fts5(query, top_k=top_k * 2)
+
+        # Step 2: Vector similarity search (if embedding service available)
+        vector_results = []
+        if self.embedding_service and self.embedding_service.is_available():
+            try:
+                query_embedding = await self.embedding_service.encode_text(query)
+                vector_results = self.repository.search_vector_python(
+                    query_embedding, top_k=top_k * 2
+                )
+            except Exception as e:
+                logger.warning(f"Vector search failed, using keywords only: {e}")
+
+        # Step 3: RRF fusion
+        fused_scores = self._rrf_fusion(keyword_results, vector_results, k=RRF_K)
+
+        # Step 4: Build results
+        results = []
+        for chunk_id, score in fused_scores[:top_k]:
+            if score < min_relevance:
+                continue
+
+            chunk = self.repository.get_chunk_by_id(chunk_id)
+            if chunk:
+                if session_id and chunk.session_id != session_id:
+                    continue
+
+                # Find ranks
+                keyword_rank = next(
+                    (i + 1 for i, (id_, _, _) in enumerate(keyword_results) if id_ == chunk_id),
+                    None,
+                )
+                vector_distance = next(
+                    (dist for id_, _, dist in vector_results if id_ == chunk_id),
+                    None,
+                )
+
+                results.append(
+                    MemorySearchResult(
+                        chunk=chunk,
+                        relevance_score=score,
+                        keyword_rank=keyword_rank,
+                        vector_distance=vector_distance,
+                    )
+                )
+
+        return results
+
+    async def get_session_memories(
+        self, session_id: str, include_expired: bool = False
+    ) -> list[MemoryChunk]:
+        """Get all memories for a session"""
+        return self.repository.get_chunks_by_session(session_id)
+
+    def create_session(self, session_id: str, ttl_hours: int = 24) -> MemorySession:
+        """Create a new memory session"""
+        now = datetime.now()
+        session = MemorySession(
+            session_id=session_id,
+            created_at=now,
+            expires_at=now + timedelta(hours=ttl_hours),
+        )
+        self.repository.create_session(session)
+        return session
+
+    async def cleanup_expired_memories(self, max_age_days: int = 7) -> dict[str, int]:
+        """Clean up expired memories"""
+        cutoff = int((datetime.now() - timedelta(days=max_age_days)).timestamp())
+        deleted = self.repository.delete_expired_sessions(cutoff)
+        return {"deleted_sessions": deleted}
+
+    def get_stats(self) -> dict[str, Any]:
+        """Get memory statistics"""
+        return self.repository.get_stats()
+
+    def _rrf_fusion(
+        self,
+        keyword_results: list[tuple[int, str, float]],
+        vector_results: list[tuple[int, str, float]],
+        k: int = 60,
+    ) -> list[tuple[int, float]]:
+        """Reciprocal Rank Fusion of keyword and vector results.
+
+        Args:
+            keyword_results: List of (id, text, rank) from FTS5
+            vector_results: List of (id, text, distance) from vector search
+            k: RRF constant (default 60)
+
+        Returns:
+            List of (id, fused_score) sorted by score descending
+        """
+        scores: dict[int, float] = {}
+
+        # Add keyword scores (BM25 rank)
+        for rank, (doc_id, _, _) in enumerate(keyword_results, start=1):
+            scores[doc_id] = scores.get(doc_id, 0) + 1.0 / (k + rank)
+
+        # Add vector scores (distance-based rank)
+        for rank, (doc_id, _, _) in enumerate(vector_results, start=1):
+            scores[doc_id] = scores.get(doc_id, 0) + 1.0 / (k + rank)
+
+        # Sort by fused score descending
+        return sorted(scores.items(), key=lambda x: x[1], reverse=True)
+
+
+# Singleton instance
+_memory_service: MemoryService | None = None
+
+
+def get_memory_service() -> MemoryService:
+    """Get or create memory service singleton"""
+    global _memory_service
+    if _memory_service is None:
+        _memory_service = MemoryService()
+    return _memory_service
