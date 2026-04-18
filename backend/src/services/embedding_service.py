@@ -5,38 +5,90 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Default model - can be overridden by environment variable
-DEFAULT_MODEL = "paraphrase-multilingual-MiniLM-L6-v2"
-MODEL_PATH = os.environ.get("SENTENCE_TRANSFORMERS_MODEL", DEFAULT_MODEL)
+# Default embedding configuration
+DEFAULT_EMBEDDING_MODEL = "text-embedding-v4"
+DEFAULT_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 
 
 class EmbeddingService:
-    """Service for generating text embeddings using sentence-transformers"""
+    """Service for generating text embeddings via HTTP API (DashScope/BaiLian)"""
 
-    def __init__(self, model_name: str | None = None):
-        self.model_name = model_name or MODEL_PATH
-        self._model = None
-        self._embedding_dims = 384
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str = DEFAULT_EMBEDDING_MODEL,
+        base_url: str = DEFAULT_BASE_URL,
+    ):
+        self.api_key = api_key or os.environ.get("DASHSCOPE_API_KEY", "")
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self._embedding_dims = 1536  # text-embedding-v4 outputs 1536 dims
         self._cache: dict[str, np.ndarray] = {}
 
-    def _load_model(self):
-        """Lazy load the embedding model"""
-        if self._model is None:
-            try:
-                from sentence_transformers import SentenceTransformer
+    def _get_api_key(self) -> str:
+        """Get API key from settings if not provided directly"""
+        if self.api_key:
+            return self.api_key
 
-                self._model = SentenceTransformer(self.model_name)
-                logger.info(f"Loaded embedding model: {self.model_name}")
-            except ImportError:
-                logger.error(
-                    "sentence-transformers not installed. "
-                    "Install with: pip install sentence-transformers"
-                )
-                raise
-            except Exception as e:
-                logger.error(f"Failed to load embedding model: {e}")
-                raise
-        return self._model
+        # Try to load from settings service
+        try:
+            from services.settings_service import get_settings_service
+
+            settings_service = get_settings_service()
+            settings = settings_service.get_settings()
+            return settings.llm_api_key or ""
+        except Exception:
+            return ""
+
+    async def _call_embedding_api(self, texts: list[str]) -> list[np.ndarray]:
+        """Call DashScope embedding API via HTTP.
+
+        Args:
+            texts: List of texts to encode
+
+        Returns:
+            List of embedding arrays
+        """
+        import aiohttp
+
+        api_key = self._get_api_key()
+        if not api_key:
+            raise RuntimeError("No API key configured for embedding service")
+
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+
+        payload = {
+            "model": self.model,
+            "input": {
+                "texts": texts,
+            },
+        }
+
+        url = f"{self.base_url}/embeddings"
+
+        async with aiohttp.ClientSession() as session:
+            async with session.post(url, headers=headers, json=payload) as response:
+                if response.status != 200:
+                    text = await response.text()
+                    raise RuntimeError(
+                        f"Embedding API error: {response.status} - {text}"
+                    )
+
+                data = await response.json()
+
+                if "error" in data:
+                    raise RuntimeError(f"Embedding API error: {data['error']}")
+
+                # Parse embeddings from response
+                embeddings = []
+                for item in data.get("embeddings", []):
+                    vector = np.array(item["embedding"], dtype=np.float32)
+                    embeddings.append(vector)
+
+                return embeddings
 
     async def encode_text(self, text: str) -> np.ndarray:
         """Generate embedding for text with caching.
@@ -45,16 +97,19 @@ class EmbeddingService:
             text: Input text
 
         Returns:
-            384-dimensional float32 numpy array
+            1536-dimensional float32 numpy array
         """
+        if not text:
+            return np.zeros(self._embedding_dims, dtype=np.float32)
+
         # Check cache
         cache_key = text[:100]  # Use first 100 chars as cache key
         if cache_key in self._cache:
             return self._cache[cache_key]
 
-        model = self._load_model()
-        embedding = model.encode(text, convert_to_numpy=True)
-        result = embedding.astype(np.float32)
+        # Call API
+        embeddings = await self._call_embedding_api([text])
+        result = embeddings[0]
 
         # Store in cache (limit cache size)
         if len(self._cache) < 1000:
@@ -71,17 +126,40 @@ class EmbeddingService:
         Returns:
             List of embedding arrays
         """
-        model = self._load_model()
-        embeddings = model.encode(texts, convert_to_numpy=True)
-        return [emb.astype(np.float32) for emb in embeddings]
+        if not texts:
+            return []
+
+        # Check cache first
+        results = []
+        uncached_texts = []
+        uncached_indices = []
+
+        for i, text in enumerate(texts):
+            cache_key = text[:100] if text else ""
+            if cache_key in self._cache:
+                results.append(self._cache[cache_key])
+            else:
+                results.append(None)  # Placeholder
+                uncached_texts.append(text)
+                uncached_indices.append(i)
+
+        # Call API for uncached texts
+        if uncached_texts:
+            embeddings = await self._call_embedding_api(uncached_texts)
+
+            for idx, embedding in zip(uncached_indices, embeddings, strict=False):
+                results[idx] = embedding
+
+                # Cache result
+                cache_key = texts[idx][:100] if texts[idx] else ""
+                if cache_key and len(self._cache) < 1000:
+                    self._cache[cache_key] = embedding
+
+        return results
 
     def is_available(self) -> bool:
-        """Check if embedding model is available"""
-        try:
-            self._load_model()
-            return True
-        except Exception:
-            return False
+        """Check if embedding service is available (has API key)"""
+        return bool(self._get_api_key())
 
     def get_embedding_dims(self) -> int:
         """Get embedding dimensions"""

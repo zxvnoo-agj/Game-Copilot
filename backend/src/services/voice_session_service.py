@@ -1,16 +1,15 @@
-from typing import Optional
-import logging
-from pathlib import Path
-from datetime import datetime
 import asyncio
+import logging
 import traceback
+from datetime import datetime
+from pathlib import Path
 
-from models.voice_session import VoiceSession
-from services.asr_service import get_asr_service, ASRServiceError
-from services.settings_service import get_settings_service
-from services.diary_service import get_diary_service
-from agent.llm_provider import get_llm_wrapper, LLMProvider, LLMProviderError
+from agent.llm_provider import LLMProvider, LLMProviderError, get_llm_wrapper
 from mcp.mcp_toolkit import get_mcp_toolkit
+from models.voice_session import VoiceSession
+from services.asr_service import ASRServiceError, get_asr_service
+from services.diary_service import get_diary_service
+from services.settings_service import get_settings_service
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +57,11 @@ class VoiceSessionService:
         self.asr_service = get_asr_service()
         self.llm_wrapper = get_llm_wrapper()
         self.mcp_toolkit = get_mcp_toolkit()
-        self.current_session: Optional[VoiceSession] = None
+        self.current_session: VoiceSession | None = None
         self.audio_dir = Path("backend/data/audio")
         self.audio_dir.mkdir(parents=True, exist_ok=True)
         self._error_counts = {"asr": 0, "llm": 0, "network": 0, "audio": 0}
-        self._last_error_time: Optional[datetime] = None
+        self._last_error_time: datetime | None = None
         self._text_mode_only = False  # Flag for text-only mode when ASR unavailable
 
     def _check_asr_available(self) -> bool:
@@ -147,7 +146,7 @@ class VoiceSessionService:
 
     async def start_session(self, text_mode: bool = False) -> VoiceSession:
         """Start a new voice session with pre-flight checks
-        
+
         Args:
             text_mode: If True, skip ASR check and use text-only mode
         """
@@ -203,7 +202,7 @@ class VoiceSessionService:
             logger.error(f"Error during force cleanup: {e}")
         finally:
             # Reset error counts after cleanup
-            self._error_counts = {k: 0 for k in self._error_counts}
+            self._error_counts = dict.fromkeys(self._error_counts, 0)
 
     async def capture_audio(self, duration: float = 5.0) -> str:
         """Capture audio from microphone with enhanced error handling"""
@@ -232,7 +231,6 @@ class VoiceSessionService:
 
             start_time = time.time()
             last_partial_time = start_time
-            silence_count = 0
             max_silence = 3  # Max 3 seconds of silence before stopping
 
             while time.time() - start_time < duration:
@@ -247,7 +245,6 @@ class VoiceSessionService:
                         if part:
                             transcription_parts.append(part)
                             last_partial_time = time.time()
-                            silence_count = 0
                             logger.debug(f"Transcription partial: {part}")
                             break
 
@@ -292,7 +289,7 @@ class VoiceSessionService:
             except Exception as e:
                 logger.error(f"Error stopping ASR streaming: {e}")
 
-    async def get_response(self, system_prompt: Optional[str] = None) -> str:
+    async def get_response(self, system_prompt: str | None = None) -> str:
         """Get LLM response for transcription using LangChain 1.0 API with enhanced error handling"""
         if not self.current_session or not self.current_session.transcription:
             raise VoiceSessionError("No transcription available. Please capture audio first.")
@@ -353,7 +350,7 @@ class VoiceSessionService:
                     logger.info(f"LLM response received: {len(response)} chars")
 
                     # Reset error counts on success
-                    self._error_counts = {k: 0 for k in self._error_counts}
+                    self._error_counts = dict.fromkeys(self._error_counts, 0)
 
                     return response
 
@@ -461,7 +458,7 @@ class VoiceSessionService:
                 f"Failed to get response from {settings.llm_provider}: {e}"
             ) from e
 
-    async def complete_session(self, audio_data: Optional[str] = None) -> VoiceSession:
+    async def complete_session(self, audio_data: str | None = None) -> VoiceSession:
         """Complete the current session, transcribe audio, and generate response
 
         Args:
@@ -479,7 +476,7 @@ class VoiceSessionService:
             # (via _handle_text_message in websocket_handler)
             session.status = "completed"
             self.current_session = None
-            
+
             # Generate diary entry if transcription exists
             if session.transcription and session.llm_response:
                 try:
@@ -562,25 +559,54 @@ class VoiceSessionService:
             diary_service.save_diary()
 
             # Save to memory system (replaces FAISS)
+            from services.event_extraction import get_event_extraction_service
             from services.memory_service import get_memory_service
 
             memory_service = get_memory_service()
             if session.transcription and session.llm_response:
                 try:
-                    import asyncio
-
-                    asyncio.run(
-                        memory_service.store_memory(
-                            text=f"Player: {session.transcription}\nAssistant: {session.llm_response}",
-                            session_id=session.id,
-                            source_type="session_raw",
-                            metadata={"type": "voice_session"},
-                        )
+                    # Store raw conversation
+                    await memory_service.store_memory(
+                        text=f"Player: {session.transcription}\nAssistant: {session.llm_response}",
+                        session_id=session.id,
+                        source_type="session_raw",
+                        metadata={"type": "voice_session"},
                     )
+
+                    # Extract and store events (T042, T043)
+                    event_service = get_event_extraction_service()
+                    events = await event_service.extract_events(
+                        transcription=session.transcription,
+                        response=session.llm_response,
+                        session_id=session.id,
+                    )
+
+                    if events:
+                        for event in events:
+                            try:
+                                await memory_service.store_memory(
+                                    text=f"[{event.event_type}] {event.description}",
+                                    session_id=session.id,
+                                    source_type="event_extracted",
+                                    metadata={
+                                        "event_type": event.event_type,
+                                        "confidence": event.confidence,
+                                        "original_session": session.id,
+                                    },
+                                )
+                                logger.debug(
+                                    f"Stored event: {event.event_type} - {event.description[:50]}"
+                                )
+                            except Exception as e:
+                                logger.warning(f"Failed to store event: {e}")
+
+                        logger.info(
+                            f"Extracted and stored {len(events)} events for session {session.id}"
+                        )
                 except Exception as e:
                     logger.warning(f"Failed to store to memory: {e}")
 
-            diary = diary_service.get_or_create_diary()
+            diary_service.get_or_create_diary()
             logger.info(f"Session {session.id} saved to diary and memory system")
         except Exception as e:
             logger.error(f"Error generating diary entry: {e}")
@@ -599,13 +625,13 @@ class VoiceSessionService:
         logger.error(f"Voice session failed: {error}")
         return session
 
-    def get_current_session(self) -> Optional[VoiceSession]:
+    def get_current_session(self) -> VoiceSession | None:
         """Get the current active session"""
         return self.current_session
 
 
 # Singleton instance
-_voice_session_service: Optional[VoiceSessionService] = None
+_voice_session_service: VoiceSessionService | None = None
 
 
 def get_voice_session_service() -> VoiceSessionService:

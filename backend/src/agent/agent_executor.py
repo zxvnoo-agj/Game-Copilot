@@ -9,6 +9,7 @@ from agent.agent_state import AgentGraphState, Message, create_initial_state
 from models.base import AgentState
 from services.context_service import get_context_service
 from services.guide_search_service import get_guide_search_service
+from services.memory_service import get_memory_service
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +21,7 @@ class AgentExecutor:
         self.graph = self._build_graph()
         self.current_state = create_initial_state()
         self.context_service = get_context_service()
-        # TODO: Replace with MemoryService (004-sqlite-memory-redesign)
-        # self.memory_service = get_memory_service()
+        self.memory_service = get_memory_service()
         self.guide_search_service = get_guide_search_service()
 
     def _build_graph(self):
@@ -151,7 +151,7 @@ class AgentExecutor:
 
         return has_guide_keyword, extracted_query
 
-    def _retrieve_memory_context(self, query: str, session_id: str) -> str:
+    async def _retrieve_memory_context(self, query: str, session_id: str) -> str:
         """Retrieve relevant memory context for the query with token-aware truncation.
 
         Args:
@@ -170,17 +170,7 @@ class AgentExecutor:
             # Get long-term memory from MemoryService
             long_term = ""
             try:
-                from services.memory_service import get_memory_service
-
-                memory_service = get_memory_service()
-                import asyncio
-
-                loop = asyncio.new_event_loop()
-                asyncio.set_event_loop(loop)
-                results = loop.run_until_complete(
-                    memory_service.search_memories(query, top_k=3)
-                )
-                loop.close()
+                results = await self.memory_service.search_memories(query, top_k=3)
 
                 if results:
                     long_term_lines = ["## Relevant Past Memories"]
@@ -205,7 +195,6 @@ class AgentExecutor:
             memory_context = "\n\n".join(context_parts)
 
             # Token-aware truncation: limit to ~2000 chars (~500-800 tokens)
-            # This is a rough estimate; for production, use tiktoken or similar
             max_memory_chars = 2000
             if len(memory_context) > max_memory_chars:
                 # Truncate but keep structure
@@ -221,10 +210,10 @@ class AgentExecutor:
             logger.error(f"Failed to retrieve memory context: {e}")
             return ""
 
-    def _store_exchange(self, session_id: str, player_input: str, pet_response: str) -> None:
+    async def _store_exchange(self, session_id: str, player_input: str, pet_response: str) -> None:
         """Store conversation exchange to memory"""
         try:
-            self.context_service.add_exchange(player_input, pet_response, session_id)
+            await self.context_service.add_exchange_async(player_input, pet_response, session_id)
             logger.debug(f"Stored exchange to context: session={session_id}")
         except Exception as e:
             logger.error(f"Failed to store exchange: {e}")
@@ -314,7 +303,7 @@ class AgentExecutor:
 
         # Normal conversation flow
         session_id = state.get("session_id", "")
-        memory_context = self._retrieve_memory_context(transcription, session_id)
+        memory_context = await self._retrieve_memory_context(transcription, session_id)
         if memory_context:
             logger.info("Retrieved memory context for processing")
 
@@ -416,7 +405,7 @@ class AgentExecutor:
         if llm_response:
             # Store exchange to memory
             if transcription and session_id:
-                self._store_exchange(session_id, transcription, llm_response)
+                await self._store_exchange(session_id, transcription, llm_response)
 
             new_message = Message(
                 role="assistant",

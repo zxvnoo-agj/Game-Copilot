@@ -6,18 +6,15 @@
 
 - Python 3.11+
 - SQLite 3.34.0+ (with FTS5 support)
-- sentence-transformers (optional, for vector search)
+- DashScope API key (for vector embeddings via text-embedding-v4)
 
 ## Installation
 
 ### 1. Install Dependencies
 
 ```bash
-# Core dependencies (no vector search)
-pip install fastapi pydantic
-
-# Optional: Vector search support
-pip install sentence-transformers
+# Core dependencies
+pip install fastapi pydantic aiohttp numpy
 
 # Optional: sqlite-vec for faster vector search
 pip install sqlite-vec
@@ -34,16 +31,13 @@ print("✓ FTS5 with trigram tokenizer is available")
 conn.close()
 ```
 
-### 3. Download Embedding Model (Optional)
+### 3. Configure API Key
 
 ```bash
-# If using vector search, download model first
-python -c "
-from sentence_transformers import SentenceTransformer
-model = SentenceTransformer('paraphrase-multilingual-MiniLM-L6-v2')
-# Model cached to ~/.cache/torch/sentence_transformers/
-print('✓ Model downloaded')
-"
+# Set DashScope API key for embeddings
+export DASHSCOPE_API_KEY=sk-your-api-key
+
+# Or configure via application settings
 ```
 
 ## Basic Usage
@@ -55,14 +49,17 @@ from services.memory_service import MemoryService
 from services.embedding_service import EmbeddingService
 
 # Initialize services
-embedding_service = EmbeddingService()
-memory_service = MemoryService(embedding_service)
+embedding_service = EmbeddingService(
+    api_key="sk-your-api-key",  # Or set DASHSCOPE_API_KEY env var
+    model="text-embedding-v4",   # 1536-dim embeddings
+)
+memory_service = MemoryService(embedding_service=embedding_service)
 
 # Check if vector search available
 if embedding_service.is_available():
-    print("✓ Vector search enabled")
+    print("✓ Vector search enabled (DashScope text-embedding-v4)")
 else:
-    print("⚠ Keyword search only (FTS5)")
+    print("⚠ Keyword search only (FTS5) - API key not configured")
 ```
 
 ### Store a Memory
@@ -168,8 +165,8 @@ await memory_service.expire_session(session_id)
 ### Environment Variables
 
 ```bash
-# Model path (optional, for offline usage)
-export SENTENCE_TRANSFORMERS_MODEL=/path/to/local/model
+# DashScope API key (required for vector search)
+export DASHSCOPE_API_KEY=sk-your-api-key
 
 # SQLite database path
 export MEMORY_DB_PATH=backend/data/memory.sqlite
@@ -177,8 +174,9 @@ export MEMORY_DB_PATH=backend/data/memory.sqlite
 # Relevance threshold for auto-retrieval
 export MEMORY_RELEVANCE_THRESHOLD=0.6
 
-# Enable/disable vector search
-export ENABLE_VECTOR_SEARCH=true
+# Embedding model configuration
+export EMBEDDING_MODEL=text-embedding-v4
+export EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 ```
 
 ### Database Schema Migration
@@ -246,15 +244,16 @@ except sqlite3.OperationalError as e:
     print("Solution: Install SQLite 3.34.0+ with FTS5 extension")
 ```
 
-### Issue: Model download fails
+### Issue: API key not configured
 
 ```python
-# Use local model path
+# Set API key via environment
 import os
-os.environ['SENTENCE_TRANSFORMERS_HOME'] = '/path/to/local/models'
+os.environ['DASHSCOPE_API_KEY'] = 'sk-your-api-key'
 
-# Or disable vector search
-os.environ['ENABLE_VECTOR_SEARCH'] = 'false'
+# Or pass directly to EmbeddingService
+from services.embedding_service import EmbeddingService
+service = EmbeddingService(api_key='sk-your-api-key')
 ```
 
 ### Issue: Slow vector search

@@ -113,7 +113,7 @@ def create_tables(conn: sqlite3.Connection) -> None:
             session_id TEXT,
             created_at INTEGER NOT NULL,
             metadata_json TEXT,
-            embedding BLOB
+            embedding BLOB  -- 1536 * 4 = 6144 bytes (float32) for text-embedding-v4
         );
         
         -- FTS5 full-text index

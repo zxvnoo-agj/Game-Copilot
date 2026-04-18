@@ -36,8 +36,8 @@
 
 - [x] T008 Update `backend/src/database/schema.py` to add memory_chunks, memory_sessions, extracted_events tables and FTS5 virtual table with trigram tokenizer
 - [x] T009 Add FTS5 synchronization triggers (INSERT/UPDATE/DELETE) to `backend/src/database/schema.py`
-- [ ] T010 Add migration script `backend/src/database/migrations/004_memory_system.py` to migrate existing `daily_diaries` data to new `memory_chunks` table
-- [ ] T011 Update `backend/src/database/db_manager.py` to support memory database operations
+- [x] T010 Add migration script `backend/src/database/migrations/004_memory_system.py` to migrate existing `daily_diaries` data to new `memory_chunks` table
+- [x] T011 Update `backend/src/database/db_manager.py` to support memory database operations
 
 ### Text Processing Utilities
 
@@ -65,7 +65,7 @@
 
 - [x] T018 [P] [US1] Write unit test for MemoryService.store_memory in `backend/tests/unit/test_memory_service.py`
 - [x] T019 [P] [US1] Write unit test for MemoryService.search_memories with keyword search in `backend/tests/unit/test_memory_service.py`
-- [ ] T020 [P] [US1] Write integration test for cross-day memory recall in `backend/tests/integration/test_memory_search.py`
+- [x] T020 [P] [US1] Write integration test for cross-day memory recall in `backend/tests/integration/test_memory_search.py`
 
 ### Implementation
 
@@ -90,16 +90,16 @@
 
 ### Tests for User Story 2
 
-- [ ] T029 [P] [US2] Write unit test for semantic search (cosine similarity) in `backend/tests/unit/test_memory_service.py`
-- [ ] T030 [P] [US2] Write integration test for hybrid search (FTS5 + vector RRF fusion) in `backend/tests/integration/test_memory_search.py`
-- [ ] T031 [P] [US2] Write test for sqlite-vec fallback to Python cosine similarity in `backend/tests/unit/test_embedding_service.py`
+- [x] T029 [P] [US2] Write unit test for semantic search (cosine similarity) in `backend/tests/unit/test_memory_service_semantic.py`
+- [x] T030 [P] [US2] Write integration test for hybrid search (FTS5 + vector RRF fusion) in `backend/tests/integration/test_memory_search.py`
+- [x] T031 [P] [US2] Write test for sqlite-vec fallback to Python cosine similarity in `backend/tests/unit/test_embedding_service.py`
 
 ### Implementation
 
 - [x] T032 [US2] Implement vector search with sqlite-vec in `backend/src/database/memory_repository.py` (primary path)
 - [x] T033 [US2] Implement Python cosine similarity fallback in `backend/src/database/memory_repository.py` (fallback path)
 - [x] T034 [US2] Implement RRF (Reciprocal Rank Fusion, k=60) in `backend/src/services/memory_service.py` - combine BM25 + cosine scores
-- [x] T035 [US2] Add vector embedding generation on chunk storage in `backend/src/services/memory_service.py` - encode and store 384-dim BLOB
+- [x] T035 [US2] Add vector embedding generation on chunk storage in `backend/src/services/memory_service.py` - encode and store 1536-dim BLOB (text-embedding-v4)
 - [x] T036 [US2] Add vector search to `backend/src/services/memory_service.py` search_memories() - semantic similarity retrieval
 - [x] T037 [US2] Implement graceful degradation when sentence-transformers unavailable - fallback to FTS5-only search
 
@@ -115,18 +115,18 @@
 
 ### Tests for User Story 3
 
-- [ ] T038 [P] [US3] Write unit test for event extraction trigger detection in `backend/tests/unit/test_event_extraction.py`
-- [ ] T039 [P] [US3] Write integration test for memory-aware search ranking in `backend/tests/integration/test_memory_search.py`
+- [x] T038 [P] [US3] Write unit test for event extraction trigger detection in `backend/tests/unit/test_event_extraction.py`
+- [x] T039 [P] [US3] Write integration test for memory-aware search ranking in `backend/tests/integration/test_memory_search.py`
 
 ### Implementation
 
 - [x] T040 [US3] Implement `backend/src/services/event_extraction.py` - EventExtractionService with keyword pre-filtering and LLM extraction
 - [x] T041 [US3] Add event extraction triggers in `backend/src/services/event_extraction.py` - detect game mentions, preferences, progress, plans
-- [ ] T042 [US3] Integrate event extraction into `backend/src/services/voice_session_service.py` - call after conversation if triggers match
-- [ ] T043 [US3] Store extracted events as memory chunks in `backend/src/services/event_extraction.py` - source_type="event_extracted"
-- [ ] T044 [US3] Update `backend/src/mcp/search_tools.py` or guide search - inject player preferences/progress into search queries
-- [ ] T045 [US3] Add memory-based ranking to search results - boost results matching player history (game type, build, progress)
-- [ ] T046 [US3] Add player progress awareness - warn if search query is for content beyond current progress
+- [x] T042 [US3] Integrate event extraction into `backend/src/services/voice_session_service.py` - call after conversation if triggers match
+- [x] T043 [US3] Store extracted events as memory chunks in `backend/src/services/event_extraction.py` - source_type="event_extracted"
+- [x] T044 [US3] Update `backend/src/services/guide_search_service.py` - inject player preferences/progress into search queries
+- [x] T045 [US3] Add memory-based ranking to search results - boost results matching player history (game type, build, progress)
+- [x] T046 [US3] Add player progress awareness - warn if search query is for content beyond current progress
 
 **Checkpoint**: All user stories should now be independently functional.
 
@@ -139,28 +139,28 @@
 ### Long-term Memory & Archival
 
 - [x] T047 [P] Implement daily diary archival in `backend/src/services/memory_service.py` - compress chunks >7 days into DailyDiary summary
-- [ ] T048 [P] Add long-term memory retrieval in `backend/src/services/memory_service.py` - search compressed summaries for old memories
-- [ ] T049 Add background cleanup job in `backend/src/services/memory_service.py` - delete chunks >90 days
+- [x] T048 [P] Add long-term memory retrieval in `backend/src/services/memory_service.py` - search compressed summaries for old memories
+- [x] T049 Add background cleanup job in `backend/src/services/memory_service.py` - delete chunks >90 days
 
 ### Performance & Monitoring
 
 - [x] T050 Add memory search performance logging - track query latency, result counts, search method used
-- [ ] T051 Add embedding cache in `backend/src/services/embedding_service.py` - cache encoded vectors to avoid re-computation
-- [ ] T052 [P] Add batch encoding support in `backend/src/services/embedding_service.py` - optimize multiple chunk encoding
+- [x] T051 Add embedding cache in `backend/src/services/embedding_service.py` - cache encoded vectors to avoid re-computation
+- [x] T052 [P] Add batch encoding support in `backend/src/services/embedding_service.py` - optimize multiple chunk encoding
 
 ### Edge Cases & Robustness
 
 - [x] T053 Handle empty memory库 gracefully in `backend/src/services/memory_service.py` - normal conversation without "amnesia" confusion
 - [x] T054 Handle memory conflicts in `backend/src/services/memory_service.py` - prioritize recent memories when contradictions exist
-- [ ] T055 Handle concurrent sessions in `backend/src/services/context_service.py` - session-scoped short-term memory, shared long-term
+- [x] T055 Handle concurrent sessions in `backend/src/services/context_service.py` - session-scoped short-term memory, shared long-term
 - [x] T056 Add event extraction failure handling in `backend/src/services/event_extraction.py` - save raw chunks even if extraction fails
 
 ### Documentation & Validation
 
-- [ ] T057 Update `AGENTS.md` with new memory system architecture
-- [ ] T058 Validate `quickstart.md` examples work correctly
-- [ ] T059 Run full test suite: `cd backend && pytest tests/unit/ tests/integration/ -v`
-- [ ] T060 Run lint check: `cd backend && ruff check src/services/memory_service.py src/services/embedding_service.py src/services/event_extraction.py`
+- [x] T057 Update `AGENTS.md` with new memory system architecture
+- [x] T058 Validate `quickstart.md` examples work correctly
+- [x] T059 Run full test suite: `cd backend && pytest tests/unit/ tests/integration/ -v`
+- [x] T060 Run lint check: `cd backend && ruff check src/services/memory_service.py src/services/embedding_service.py src/services/event_extraction.py`
 
 ---
 

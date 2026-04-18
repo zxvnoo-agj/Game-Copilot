@@ -34,7 +34,7 @@ Primary storage unit for memory content.
 | session_id | TEXT | FK → MemorySession | Session identifier for grouping |
 | created_at | INTEGER | NOT NULL | Unix timestamp |
 | metadata_json | TEXT | NULL | Additional metadata (game name, emotion, etc.) |
-| embedding | BLOB | NULL | 384-dim float32 vector (1536 bytes) |
+| embedding | BLOB | NULL | 1536-dim float32 vector (6144 bytes) for text-embedding-v4 |
 
 **Indexes**:
 - `idx_chunks_session`: (session_id, created_at) - for session retrieval

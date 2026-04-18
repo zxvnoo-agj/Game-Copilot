@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, List
 
 from database.db_manager import get_db_manager
 from mcp.browser_manager import get_browser_manager, close_browser_manager
@@ -23,9 +23,8 @@ from services.settings_service import (
     DEFAULT_MODELS,
 )
 from services.guide_search_service import get_guide_search_service
+from services.memory_service import get_memory_service
 from models.base import AgentState
-from pydantic import BaseModel
-from typing import Optional, List
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -83,8 +82,12 @@ async def lifespan(app: FastAPI):
         logger.error(f"Failed to initialize database: {e}")
         raise
 
-    # TODO: Initialize MemoryService (004-sqlite-memory-redesign)
-    # Memory system will be initialized when MemoryService is implemented
+    try:
+        memory_service = get_memory_service()
+        cleanup_result = await memory_service.cleanup_expired_memories(max_age_days=7)
+        logger.info(f"Memory service initialized, cleaned up {cleanup_result['deleted_sessions']} expired sessions")
+    except Exception as e:
+        logger.error(f"Failed to initialize memory service: {e}")
 
     try:
         settings_service = get_settings_service()
@@ -117,8 +120,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Error closing database: {e}")
 
-    # TODO: Save memory system (004-sqlite-memory-redesign)
-    # Memory system will handle its own persistence
+    try:
+        memory_service = get_memory_service()
+        stats = memory_service.get_stats()
+        logger.info(f"Memory service stats at shutdown: {stats}")
+    except Exception as e:
+        logger.error(f"Error checking memory service stats: {e}")
 
     try:
         await close_browser_manager()
@@ -292,4 +299,4 @@ async def search_guide(request: GuideSearchRequest):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=8080, reload=True)
+    uvicorn.run(app, host="0.0.0.0", port=8080, reload=False)

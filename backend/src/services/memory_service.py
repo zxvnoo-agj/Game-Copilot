@@ -120,39 +120,71 @@ class MemoryService:
                 logger.warning(f"Vector search failed, using keywords only: {e}")
 
         # Step 3: RRF fusion
-        fused_scores = self._rrf_fusion(keyword_results, vector_results, k=RRF_K)
+        if vector_results:
+            # Hybrid search: use RRF to combine keyword and vector results
+            fused_scores = self._rrf_fusion(keyword_results, vector_results, k=RRF_K)
 
-        # Step 4: Build results
-        results = []
-        for chunk_id, score in fused_scores[:top_k]:
-            if score < min_relevance:
-                continue
-
-            chunk = self.repository.get_chunk_by_id(chunk_id)
-            if chunk:
-                if session_id and chunk.session_id != session_id:
+            # Step 4: Build results
+            results = []
+            for chunk_id, score in fused_scores[:top_k]:
+                if score < min_relevance:
                     continue
 
-                # Find ranks
-                keyword_rank = next(
-                    (i + 1 for i, (id_, _, _) in enumerate(keyword_results) if id_ == chunk_id),
-                    None,
-                )
-                vector_distance = next(
-                    (dist for id_, _, dist in vector_results if id_ == chunk_id),
-                    None,
-                )
+                chunk = self.repository.get_chunk_by_id(chunk_id)
+                if chunk:
+                    if session_id and chunk.session_id != session_id:
+                        continue
 
-                results.append(
-                    MemorySearchResult(
-                        chunk=chunk,
-                        relevance_score=score,
-                        keyword_rank=keyword_rank,
-                        vector_distance=vector_distance,
+                    # Find ranks
+                    keyword_rank = next(
+                        (i + 1 for i, (id_, _, _) in enumerate(keyword_results) if id_ == chunk_id),
+                        None,
                     )
-                )
+                    vector_distance = next(
+                        (dist for id_, _, dist in vector_results if id_ == chunk_id),
+                        None,
+                    )
 
-        return results
+                    results.append(
+                        MemorySearchResult(
+                            chunk=chunk,
+                            relevance_score=score,
+                            keyword_rank=keyword_rank,
+                            vector_distance=vector_distance,
+                        )
+                    )
+
+            return results
+        else:
+            # Fallback to FTS5-only search when vector search unavailable
+            # Use normalized BM25 scores instead of RRF
+            results = []
+            for rank, (chunk_id, _chunk_text, bm25_score) in enumerate(keyword_results[:top_k], start=1):
+                chunk = self.repository.get_chunk_by_id(chunk_id)
+                if chunk:
+                    if session_id and chunk.session_id != session_id:
+                        continue
+
+                    # For FTS5-only, use a more lenient threshold
+                    # BM25 score is negative (lower = better match)
+                    # Consider it a match if it's in the top FTS5 results
+                    # and the absolute score is below a reasonable threshold
+                    if abs(bm25_score) > 10.0:  # Very poor match
+                        continue
+
+                    # Normalize BM25 score to 0-1 range (lower abs = higher relevance)
+                    normalized_score = 1.0 / (1.0 + abs(bm25_score))
+
+                    results.append(
+                        MemorySearchResult(
+                            chunk=chunk,
+                            relevance_score=normalized_score,
+                            keyword_rank=rank,
+                            vector_distance=None,
+                        )
+                    )
+
+            return results
 
     async def get_session_memories(
         self, session_id: str, include_expired: bool = False
@@ -176,6 +208,91 @@ class MemoryService:
         cutoff = int((datetime.now() - timedelta(days=max_age_days)).timestamp())
         deleted = self.repository.delete_expired_sessions(cutoff)
         return {"deleted_sessions": deleted}
+
+    async def cleanup_old_chunks(self, max_age_days: int = 90) -> dict[str, int]:
+        """Clean up memory chunks older than specified days (T049).
+
+        This removes very old raw session chunks while keeping
+        summary chunks and extracted events.
+
+        Args:
+            max_age_days: Maximum age in days before deletion
+
+        Returns:
+            Deletion statistics
+        """
+        cutoff = int((datetime.now() - timedelta(days=max_age_days)).timestamp())
+
+        try:
+            with self.repository.db_manager.get_connection() as conn:
+                # Delete old session_raw chunks, keep event_extracted and summary
+                cursor = conn.execute(
+                    """
+                    DELETE FROM memory_chunks
+                    WHERE created_at < ?
+                    AND source_type = 'session_raw'
+                    """,
+                    (cutoff,),
+                )
+                deleted_chunks = cursor.rowcount
+
+                # Also clean up orphaned sessions
+                cursor = conn.execute(
+                    """
+                    DELETE FROM memory_sessions
+                    WHERE expires_at < ?
+                    """,
+                    (cutoff,),
+                )
+                deleted_sessions = cursor.rowcount
+
+                conn.commit()
+
+                if deleted_chunks > 0 or deleted_sessions > 0:
+                    logger.info(
+                        f"Cleaned up {deleted_chunks} old chunks and {deleted_sessions} expired sessions"
+                    )
+
+                return {
+                    "deleted_chunks": deleted_chunks,
+                    "deleted_sessions": deleted_sessions,
+                }
+        except Exception as e:
+            logger.error(f"Failed to cleanup old chunks: {e}")
+            return {"deleted_chunks": 0, "deleted_sessions": 0}
+
+    async def search_long_term_memories(
+        self, query: str, top_k: int = 3
+    ) -> list[MemorySearchResult]:
+        """Search long-term memories including summaries (T048).
+
+        Searches both regular chunks and summary chunks for old memories.
+
+        Args:
+            query: Search query
+            top_k: Number of results to return
+
+        Returns:
+            List of memory search results
+        """
+        # Search all memory types including summaries
+        keyword_results = self.repository.search_fts5(query, top_k=top_k * 2)
+
+        # Filter to only include summary and event_extracted for long-term
+        long_term_results = []
+        for chunk_id, _chunk_text, rank in keyword_results:
+            chunk = self.repository.get_chunk_by_id(chunk_id)
+            if chunk and chunk.source_type in ("summary", "event_extracted"):
+                long_term_results.append(
+                    MemorySearchResult(
+                        chunk=chunk,
+                        relevance_score=1.0 / (1.0 + abs(rank)),
+                        keyword_rank=None,
+                        vector_distance=None,
+                    )
+                )
+
+        return long_term_results[:top_k]
 
     def get_stats(self) -> dict[str, Any]:
         """Get memory statistics"""
@@ -288,5 +405,7 @@ def get_memory_service() -> MemoryService:
     """Get or create memory service singleton"""
     global _memory_service
     if _memory_service is None:
-        _memory_service = MemoryService()
+        from services.embedding_service import get_embedding_service
+
+        _memory_service = MemoryService(embedding_service=get_embedding_service())
     return _memory_service

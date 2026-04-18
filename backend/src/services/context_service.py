@@ -119,20 +119,62 @@ class ContextService:
         # Store to long-term memory system
         if self.memory_service:
             try:
-                # Run async store_memory in sync context
-                loop = asyncio.new_event_loop()
-                asyncio.set_event_loop(loop)
-                loop.run_until_complete(
-                    self.memory_service.store_memory(
-                        text=f"Player: {player_input}\nAssistant: {pet_response}",
-                        session_id=session_id,
-                        source_type="session_raw",
-                        metadata={"type": "conversation"},
+                try:
+                    # Already in an async context: schedule as background task
+                    loop = asyncio.get_running_loop()
+                    asyncio.create_task(
+                        self._store_to_memory(player_input, pet_response, session_id)
                     )
-                )
-                loop.close()
+                except RuntimeError:
+                    # No running loop: create one and run to completion
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+                    loop.run_until_complete(
+                        self._store_to_memory(player_input, pet_response, session_id)
+                    )
+                    loop.close()
             except Exception as e:
                 logger.warning(f"Failed to store to memory service: {e}")
+
+    async def add_exchange_async(
+        self, player_input: str, pet_response: str, session_id: str
+    ) -> None:
+        """Async version of add_exchange for use in async contexts.
+
+        Args:
+            player_input: Player's input text
+            pet_response: Pet's response text
+            session_id: Session ID to associate the exchange with
+        """
+        context = self.get_or_create_context(session_id)
+        context.add_exchange(player_input, pet_response, session_id)
+
+        logger.debug(
+            f"Added exchange to context {session_id}. "
+            f"Total exchanges: {len(context.exchanges)}"
+        )
+
+        # Auto-persist to database
+        self._save_context_to_db(context)
+
+        # Store to long-term memory system
+        if self.memory_service:
+            try:
+                await self._store_to_memory(player_input, pet_response, session_id)
+            except Exception as e:
+                logger.warning(f"Failed to store to memory service: {e}")
+
+    async def _store_to_memory(
+        self, player_input: str, pet_response: str, session_id: str
+    ) -> None:
+        """Helper to store exchange to long-term memory."""
+        if self.memory_service:
+            await self.memory_service.store_memory(
+                text=f"Player: {player_input}\nAssistant: {pet_response}",
+                session_id=session_id,
+                source_type="session_raw",
+                metadata={"type": "conversation"},
+            )
 
     def get_recent_context(self, session_id: str, count: int = 5) -> str:
         """Get recent context as formatted text for LLM prompt.
@@ -361,5 +403,7 @@ def get_context_service() -> ContextService:
     """Get or create context service singleton"""
     global _context_service
     if _context_service is None:
-        _context_service = ContextService()
+        from services.memory_service import get_memory_service
+
+        _context_service = ContextService(memory_service=get_memory_service())
     return _context_service
